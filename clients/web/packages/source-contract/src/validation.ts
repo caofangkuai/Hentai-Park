@@ -13,7 +13,7 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 // Align with lib/engine/domains.dart: allow underscores inside CDN/subdomain labels
-const DOMAIN = /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const DOMAIN = /^(?:(?:\*\.)?(?:[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}|\*\*\.(?:[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)*[a-z]{2,63})$/;
 const CHAT_DOMAIN = /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::(?:443|[1-9][0-9]{3,4}))?$/;
 const LIMITS = { string: 8192, array: 512, object: 512 } as const;
 
@@ -106,11 +106,14 @@ function urlBelongsTo(url: URL, allowed: string[], field: string): void {
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (
     !allowed.some((entry) => {
+      const recursive = entry.startsWith('**.');
       const wildcard = entry.startsWith('*.');
-      const d = entry.replace(/^\*\./, '');
-      return wildcard
-        ? host.endsWith(`.${d}`) && host.split('.').length === d.split('.').length + 1
-        : host === d || host.endsWith(`.${d}`);
+      const d = entry.replace(/^\*{1,2}\./, '');
+      return recursive
+        ? host.endsWith(`.${d}`)
+        : wildcard
+          ? host.endsWith(`.${d}`) && host.split('.').length === d.split('.').length + 1
+          : host === d || host.endsWith(`.${d}`);
     })
   ) {
     fail(`${field} host is outside declared domains`);
@@ -444,10 +447,29 @@ export function validateManifest(input: unknown): asserts input is PluginManifes
       if (![16, 24, 32].includes(keyBytes) || new TextEncoder().encode(input.imageDecrypt.iv).byteLength !== 16) {
         fail('imageDecrypt key/iv must be AES-CBC lengths');
       }
+    } else if (decryptType === 'aes-cbc-file') {
+      if (input.imageDecrypt.padding !== undefined && input.imageDecrypt.padding !== 'pkcs7' && input.imageDecrypt.padding !== 'none') {
+        fail('imageDecrypt.padding is invalid');
+      }
+    } else if (decryptType === 'aes-ecb') {
+      if (input.imageDecrypt.padding !== undefined && input.imageDecrypt.padding !== 'pkcs7' && input.imageDecrypt.padding !== 'none') {
+        fail('imageDecrypt.padding is invalid');
+      }
+      string(input.imageDecrypt.key, 'imageDecrypt.key', 32);
+      const keyBytes = new TextEncoder().encode(input.imageDecrypt.key).byteLength;
+      if (![16, 24, 32].includes(keyBytes)) fail('imageDecrypt.key must be an AES key');
     } else if (decryptType === 'xor') {
       string(input.imageDecrypt.key, 'imageDecrypt.key', 256);
       const keyBytes = new TextEncoder().encode(input.imageDecrypt.key).byteLength;
       if (keyBytes < 1 || keyBytes > 256) fail('imageDecrypt.key must be 1..=256 UTF-8 bytes');
+    } else if (decryptType === 'xor-prefix') {
+      string(input.imageDecrypt.key, 'imageDecrypt.key', 256);
+      const keyBytes = new TextEncoder().encode(input.imageDecrypt.key).byteLength;
+      if (keyBytes < 1 || keyBytes > 256) fail('imageDecrypt.key must be 1..=256 UTF-8 bytes');
+      const length = input.imageDecrypt.length;
+      if (typeof length !== 'number' || !Number.isInteger(length) || length < 1 || length > 4096) {
+        fail('imageDecrypt.length is invalid');
+      }
     } else if (decryptType !== 'base-envelope') {
       fail('imageDecrypt.type is invalid');
     }

@@ -238,7 +238,7 @@ async filterOptions({scope, feed, filter, keyword, values}) {
 ### Imágenes
 
 - `imageNetwork: { mode: 'browser', origin, domains }`: Los dominios y subdominios de imágenes son independientes de las cookies del sitio. `origin` puede pertenecer al sitio o a imágenes. Usa HTTPS 443 y cabeceras permitidas, con la sesión del navegador para imágenes del mismo origen si origin pertenece al sitio; las imágenes de otro origen, los orígenes externos y los vídeos no envían credenciales, y admite redirecciones entre dominios autorizados. Se mantienen el límite de 20 MiB, descifrado, formato, decodificación y caché por sitio. Sin declaración se usa transporte nativo. Consulte los permisos de medios para las limitaciones de redirección del navegador por plataforma.
-- `imageDecrypt` admite tres modos sin listas de dominios: AES-CBC con `key`/`iv` UTF-8 fijos (PKCS#7 estricto), texto Base64 con XOR cíclico (`type: 'xor'`, clave de 1–256 bytes) y el sobre `base:<key>:<mime>:<urlsafe-base64-ct>` (`type: 'base-envelope'`, AES-256-ECB/PKCS#7 con clave SHA-256). Las imágenes normales pasan directamente; el resto se descifra y valida como imagen antes de guardarlo en caché.
+- `imageDecrypt` admite, sin listas de dominios, AES-CBC con `key`/`iv` UTF-8 fijos, XOR cíclico sobre texto Base64, el sobre `base-envelope` y además `aes-cbc-file` (AES-CBC con clave e IV derivados del MD5 del nombre de archivo de la imagen sin extensión; `padding` por defecto PKCS#7), `aes-ecb` (`key` fija; `padding` es `pkcs7` o `none`) y `xor-prefix` (XOR cíclico sobre los primeros `length` bytes de la imagen original). Las imágenes normales pasan directamente; el resto se descifra y valida como imagen antes de guardarlo en caché.
 
 ```js
 imageDecrypt: {
@@ -246,6 +246,11 @@ imageDecrypt: {
   key: '0123456789abcdef', // 16, 24 o 32 bytes UTF-8
   iv: '0123456789abcdef',  // 16 bytes UTF-8
 },
+imageDecrypt: { type: 'aes-cbc-file' },
+imageDecrypt: { type: 'aes-ecb', key: '0123456789abcdef', padding: 'none' },
+imageDecrypt: { type: 'xor-prefix', key: 'site-key', length: 100 },
+imageDecrypt: { type: 'xor', key: 'site-key' },
+imageDecrypt: { type: 'base-envelope' },
 ```
 
 Que una portada devuelva HTTP 200 no basta: comprueba que se decodifica.
@@ -273,7 +278,7 @@ media: { mode: 'native', scope: 'session', origin: 'https://example.com' },
 - Cada plugin se ejecuta en su **propio** entorno JS (su propio motor QuickJS en Android, Apple y Web; su propio WebView2 sin interfaz en Windows), así que no ve las variables globales de los demás; el puente nativo sabe qué entorno lo llama, por lo que un script no puede hacerse pasar por otro plugin.
 - Cada plugin tiene su **propio almacén de cookies**: sus solicitudes solo llevan y guardan sus cookies.
 - Las cookies Secure nunca se envían por HTTP. Abrir páginas de verificación e importar cookies del navegador se comprueba contra los `domains` del plugin instalado, conservando los atributos de seguridad y la caducidad disponibles. Borrar las cookies de un sitio o desinstalarlo también cierra su sesión del navegador y borra sus cookies del navegador; esas cookies las comparte el sistema, así que los plugins que declaren el mismo sitio se ven afectados por esa limpieza.
-- `domains` declara a qué sitios pertenece un plugin (dominios registrables, con subdominios). Solo las cookies de esos sitios se sincronizan con el navegador integrado (compartido por la verificación de Cloudflare y el inicio de sesión web), y `network.origin` en modo navegador debe pertenecer a ellos. Si falta, se deduce de `homepage`, `network.origin` y `account.cookieUrl/loginUrl`.
+- `domains` declara a qué sitios pertenece un plugin (dominios registrables, con subdominios). Solo las cookies de esos sitios se sincronizan con el navegador integrado (compartido por la verificación de Cloudflare y el inicio de sesión web), y `network.origin` en modo navegador debe pertenecer a ellos. Si falta, se deduce de `homepage`, `network.origin` y `account.cookieUrl/loginUrl`. `*.example.com` coincide con un nivel de subdominio; `**.example.com` coincide con cualquier profundidad, para sitios cuyos dominios padre de línea cambian (por ejemplo `**.work`). Las líneas deben seguir descubriéndose y validándose desde el dominio principal.
 - Las redirecciones entre orígenes descartan las cabeceras de autenticación del origen inicial; las que conservarían un cuerpo de solicitud se rechazan. La validación de certificados TLS siempre está activa.
 - Al instalar desde una URL o un repositorio, la app lee primero el script en un entorno sin red y muestra nombre, versión, SHA-256, sitios declarados y riesgos; no instala nada hasta que el usuario confirma.
 
@@ -737,6 +742,15 @@ searchLink(url, request) // WorkPage
 `Park.comments.html(html, baseUrl)` crea fragmentos seguros conservando texto, saltos, enlaces, imágenes y citas, y elimina contenido ejecutable. `Park.comments.text(text)` separa las URL HTTP(S) explícitas del texto. `Park.comments.url(value, baseUrl)` devuelve una URL HTTP(S) válida o null. Las URL de avatar, perfil y cuerpo no contienen userinfo. El marco muestra datos estructurados y nunca ejecuta HTML del sitio. El complemento analiza los campos propios del sitio y usa `this.http` para las solicitudes.
 
 `resolveContentLink` reconoce hosts exactos, rutas y parámetros verificados; devuelve null para destinos ajenos. Use `type: 'work'` para obras, `type: 'search'` para búsquedas originales y, opcionalmente, `type: 'external'` para otras páginas seguras. Los perfiles, anclas de comentarios, fechas, números de comentario y marcas de reproducción no son obras. `searchLink` recibe la URL original completa y devuelve WorkPage conservando palabras clave, filtros, categorías y paginación. No extraiga solo palabras clave descartando otros parámetros ni acceda a puntos de escritura. Los enlaces no reconocidos mantienen la opción de abrir la página original.
+
+## Danmaku de vídeo
+
+Al implementar `danmaku(workId, {episodeId, context})`, el runtime exporta `capabilities.danmaku`. Devuelve `{items: [{id, time, text, likes?}]}`; `time` son segundos desde el inicio del medio, `id` es estable dentro de la fuente, `text` es texto plano y `likes` es un número no negativo opcional. Solo lee danmaku histórico verificado y no ofrece envío, me gusta ni denuncia. El reproductor de Android lo muestra; otros hosts pueden ignorar esta capacidad. Los plugins deben aislar los danmaku por obra y episodio y lanzar el error correspondiente si la lectura falla; una lista vacía no debe ocultar el fallo.
+
+```js
+danmaku(workId, {episodeId, context})
+// result: {items: [{id, time, text, likes?}]}
+```
 
 ## Chat en directo de solo lectura
 

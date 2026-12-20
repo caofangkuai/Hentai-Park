@@ -1871,7 +1871,7 @@ export class SourceHost {
         await validateNetworkUrl(result.url, resource?.session || options.image ? undefined : domains);
         const bytes = Buffer.from(result.body, 'base64');
         if (options.image && result.status >= 200 && result.status < 300 && options.method !== 'HEAD') {
-          const decoded = decodeImage(bytes, r.manifest.imageDecrypt);
+          const decoded = decodeImage(bytes, r.manifest.imageDecrypt, url);
           if (imageSession && result.cookies && new URL(result.url).origin === imageOrigin?.origin) {
             await this.syncBrowserCookies(r.manifest, await this.privateState(source), result.cookies, initial, options.signal);
           }
@@ -1934,7 +1934,7 @@ export class SourceHost {
       }
       const bytes = Buffer.concat(parts);
       // Decode & decrypt once and return the ready-to-serve plaintext image (eliminates double AES decryption in MediaProxy)
-      const decoded = decodeImage(bytes, r.manifest.imageDecrypt);
+      const decoded = decodeImage(bytes, r.manifest.imageDecrypt, url);
       const outHeaders = new Headers(response.headers);
       outHeaders.set('content-type', decoded.mime);
       outHeaders.set('content-length', String(decoded.bytes.length));

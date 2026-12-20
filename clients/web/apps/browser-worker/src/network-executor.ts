@@ -167,7 +167,7 @@ export class BrowserNetworkExecutor implements SourceBrowserExecutor {
     const homepage = new URL(manifest.homepage);
     const fallbackOrigin = hostAllowed(homepage.hostname, manifest.domains)
       ? homepage.href
-      : 'https://' + manifest.domains[0]!.replace(/^\*\./, '') + '/';
+      : 'https://' + manifest.domains[0]!.replace(/^\*{1,2}\./, '') + '/';
     const originDomains = input.image ? [...manifest.domains, ...(manifest.imageNetwork?.domains ?? [])] : manifest.domains;
     const origin = (
       await validateNetworkUrl(
@@ -394,7 +394,7 @@ export class BrowserNetworkExecutor implements SourceBrowserExecutor {
     const homepage = new URL(manifest.homepage);
     const fallbackOrigin = hostAllowed(homepage.hostname, manifest.domains)
       ? homepage.href
-      : 'https://' + manifest.domains[0]!.replace(/^\*\./, '') + '/';
+      : 'https://' + manifest.domains[0]!.replace(/^\*{1,2}\./, '') + '/';
     const origin = (
       await validateNetworkUrl(request.origin ?? manifest.network?.origin ?? fallbackOrigin, manifest.domains, lookup)
     ).target;

@@ -238,7 +238,7 @@ async filterOptions({scope, feed, filter, keyword, values}) {
 ### Images
 
 - `imageNetwork: { mode: 'browser', origin, domains }`: Image domains and subdomains are independent of site cookie permissions. `origin` may belong to a site or image domain. Requests use HTTPS 443 and allowed headers, reuse the browser site session for same-origin images when origin belongs to a declared site domain; cross-origin images, external image origins and video requests omit credentials, and allow redirects between authorized image domains. The 20 MiB limit, decryption, format checks, decoding and per-site cache remain. Without this declaration, native image transport is used. Browser redirect support depends on the platform; see media permissions.
-- `imageDecrypt` supports three modes without domain lists: AES-CBC with fixed UTF-8 `key`/`iv` (strict PKCS#7), Base64 text with cyclic UTF-8 byte XOR (`type: 'xor'`, 1–256 byte key), and the `base:<key>:<mime>:<urlsafe-base64-ct>` envelope (`type: 'base-envelope'`, SHA-256 derived AES-256-ECB/PKCS#7). Plain images pass through; other content is decrypted and must pass image-format validation before caching.
+- `imageDecrypt` supports, without domain lists, AES-CBC with fixed UTF-8 `key`/`iv`, Base64 text with cyclic XOR, the `base-envelope` envelope, and additionally `aes-cbc-file` (AES-CBC with key/IV derived from the image filename stem MD5, `padding` defaults to PKCS#7), `aes-ecb` (fixed `key`, `padding` is `pkcs7` or `none`), and `xor-prefix` (cyclic XOR over the first `length` raw image bytes). Plain images pass through; other content is decrypted and must pass image-format validation before caching.
 
 ```js
 imageDecrypt: {
@@ -246,6 +246,11 @@ imageDecrypt: {
   key: '0123456789abcdef', // 16, 24 or 32 UTF-8 bytes
   iv: '0123456789abcdef',  // 16 UTF-8 bytes
 },
+imageDecrypt: { type: 'aes-cbc-file' },
+imageDecrypt: { type: 'aes-ecb', key: '0123456789abcdef', padding: 'none' },
+imageDecrypt: { type: 'xor-prefix', key: 'site-key', length: 100 },
+imageDecrypt: { type: 'xor', key: 'site-key' },
+imageDecrypt: { type: 'base-envelope' },
 ```
 
 A cover returning HTTP 200 isn't enough — verify that it decodes.
@@ -273,7 +278,7 @@ media: { mode: 'native', scope: 'session', origin: 'https://example.com' },
 - Each plugin runs in its **own** JS environment (its own QuickJS engine on Android, Apple and Web; its own headless WebView2 on Windows), so plugins can't see each other's globals; the native bridge knows which environment called it, so a script can't impersonate another plugin.
 - Each plugin has its **own cookie jar**: its requests carry and store only its own cookies.
 - Secure cookies are never sent over HTTP. Opening verification pages and importing browser cookies are checked against the installed plugin's `domains`, keeping available security attributes and expiry. Clearing a site's cookies or uninstalling also closes its browser session and clears that site's browser cookies; browser cookies are shared by the system, so plugins declaring the same site are affected by that clean-up.
-- `domains` declares which sites a plugin belongs to (registrable domains, subdomains included). Only these sites' cookies sync with the built-in browser (shared by Cloudflare verification and web sign-in), and `network.origin` in browser mode must belong to them. If omitted, they're derived from `homepage`, `network.origin` and `account.cookieUrl/loginUrl`.
+- `domains` declares which sites a plugin belongs to (registrable domains, subdomains included). Only these sites' cookies sync with the built-in browser (shared by Cloudflare verification and web sign-in), and `network.origin` in browser mode must belong to them. If omitted, they're derived from `homepage`, `network.origin` and `account.cookieUrl/loginUrl`. `*.example.com` matches one subdomain level; `**.example.com` matches any depth, for sites whose line parent domains rotate (for example `**.work`). Lines must still be discovered and verified from the main domain.
 - Cross-origin redirects drop the original origin's auth headers; cross-origin redirects that keep a request body are refused. TLS certificate validation is always on.
 - When installing from a URL or repository, the app first reads the script in an offline sandbox and shows the name, version, SHA-256, declared sites and risks; nothing is installed until the user confirms.
 
@@ -737,6 +742,15 @@ searchLink(url, request) // WorkPage
 `Park.comments.html(html, baseUrl)` produces safe body parts, retaining text, line breaks, links, images and quotes while removing executable content. `Park.comments.text(text)` splits explicit HTTP(S) URLs from plain text. `Park.comments.url(value, baseUrl)` returns a valid HTTP(S) URL or null. Avatar, profile and body URLs must not contain userinfo. The framework renders structured data and never executes site HTML. Plugins still parse site fields and send requests through `this.http`.
 
 `resolveContentLink` recognizes exact hosts and verified paths and parameters; return null for unrelated targets. Use `type: 'work'` for works, `type: 'search'` for original-site searches and optionally `type: 'external'` for other safe pages. Profiles, comment anchors, dates, floor numbers and playback timestamps are not work IDs. `searchLink` receives the complete original URL and returns the existing WorkPage format while preserving keywords, filters, categories and pagination. Do not discard parameters by extracting only keywords, or access write endpoints. Unrecognized links retain an option to open the original page.
+
+## Video danmaku
+
+Implementing `danmaku(workId, {episodeId, context})` exports `capabilities.danmaku`. It returns `{items: [{id, time, text, likes?}]}`; `time` is seconds from the start of the media, `id` is stable within the source, `text` is plain text, and `likes` is an optional non-negative number. It only reads verified historical danmaku and does not provide sending, liking, or reporting. The Android player displays it; other hosts may ignore this capability. Plugins must isolate danmaku by work and episode and throw the corresponding error when reading fails; an empty list must not hide that failure.
+
+```js
+danmaku(workId, {episodeId, context})
+// result: {items: [{id, time, text, likes?}]}
+```
 
 ## Read-only live chat
 

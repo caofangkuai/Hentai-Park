@@ -41,7 +41,11 @@ pub fn authorize(url: &Url, domains: &[String]) -> Result<(), Error> {
         || url.password().is_some()
         || !domains.iter().any(|domain| {
             let lower = domain.trim_end_matches('.').to_ascii_lowercase();
-            if let Some(zone) = lower.strip_prefix("*.") {
+            if let Some(zone) = lower.strip_prefix("**.") {
+                host.strip_suffix(zone)
+                    .and_then(|v| v.strip_suffix('.'))
+                    .is_some_and(|v| !v.is_empty())
+            } else if let Some(zone) = lower.strip_prefix("*.") {
                 host.strip_suffix(zone)
                     .and_then(|v| v.strip_suffix('.'))
                     .is_some_and(|v| !v.is_empty() && !v.contains('.'))
@@ -105,4 +109,22 @@ pub(crate) fn strip_cross_origin(headers: &mut HeaderMap) {
         }
     }
     *headers = safe;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recursive_wildcard_matches_any_subdomain_depth() {
+        let domains = vec!["**.work".to_owned(), "**.example.com".to_owned()];
+        assert!(authorize(&Url::parse("https://jueh1.l24occ7t.work/").unwrap(), &domains).is_ok());
+        assert!(authorize(&Url::parse("https://a.b.example.com/").unwrap(), &domains).is_ok());
+        assert!(authorize(&Url::parse("https://work/").unwrap(), &domains).is_err());
+        assert!(authorize(&Url::parse("https://example.com/").unwrap(), &domains).is_err());
+        assert!(authorize(&Url::parse("https://evil.com/").unwrap(), &domains).is_err());
+        let one = vec!["*.example.com".to_owned()];
+        assert!(authorize(&Url::parse("https://a.example.com/").unwrap(), &one).is_ok());
+        assert!(authorize(&Url::parse("https://a.b.example.com/").unwrap(), &one).is_err());
+    }
 }

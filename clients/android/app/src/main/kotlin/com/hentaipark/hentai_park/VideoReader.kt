@@ -13,6 +13,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,10 +25,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -44,6 +50,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import org.json.JSONArray
 import org.json.JSONObject
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -1481,6 +1488,44 @@ internal data class VideoQueueActions(
     val saveFailed: Boolean,
 )
 
+private data class DanmakuLine(val id: String, val timeMs: Long, val text: String)
+
+@Composable
+private fun DanmakuOverlay(items: List<DanmakuLine>, positionMs: Long, prefs: ReaderPreferences) {
+    val density = LocalDensity.current
+    val paint = remember(density) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = with(density) { 16.sp.toPx() }
+            color = android.graphics.Color.WHITE
+            setShadowLayer(2f, 1f, 1f, android.graphics.Color.BLACK)
+        }
+    }
+    val laneHeight = with(density) { 28.dp.toPx() }
+    val area = when (prefs.danmakuArea) {
+        "topQuarter" -> 0.25f
+        "bottomHalf" -> 0.5f
+        "full" -> 1f
+        else -> 0.5f
+    }
+    val bottom = prefs.danmakuArea == "bottomHalf"
+    val durationMs = 5500L
+    Canvas(Modifier.fillMaxSize().clipToBounds()) {
+        val areaHeight = size.height * area
+        val areaTop = if (bottom) size.height - areaHeight else 0f
+        val lanes = maxOf(1, (areaHeight / laneHeight).toInt())
+        for (item in items) {
+            val elapsed = positionMs - item.timeMs
+            if (elapsed < -300 || elapsed > durationMs) continue
+            val lane = Math.floorMod(item.id.hashCode(), lanes)
+            val textWidth = paint.measureText(item.text)
+            val progress = (elapsed.coerceAtLeast(0L).toFloat() / durationMs).coerceIn(0f, 1f)
+            val x = size.width - progress * (size.width + textWidth)
+            val y = areaTop + lane * laneHeight + paint.textSize
+            drawContext.canvas.nativeCanvas.drawText(item.text, x, y, paint)
+        }
+    }
+}
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun VideoReader(store: ProgressStore, work: LibraryWork, chapter: OfflineChapter, prefs: ReaderPreferences,
@@ -1532,12 +1577,58 @@ private fun ChapterVideo(store:ProgressStore,work:LibraryWork,chapter:OfflineCha
     var needsConfirmation by remember { mutableStateOf(false) }
     var requestedPage by remember { mutableStateOf<PlaybackConfirmation?>(null) }
     var playingRoute by remember { mutableStateOf<PlaybackSession?>(null) }
+    var hasDanmaku by remember(work.source) { mutableStateOf(false) }
+    var danmakuOn by rememberSaveable(work.source, work.workId, chapter.id) { mutableStateOf(true) }
+    var danmakuLines by remember(work.source, work.workId, chapter.id) { mutableStateOf(emptyList<DanmakuLine>()) }
+    var danmakuPosition by remember { mutableLongStateOf(0L) }
     DisposableEffect(requestedPage) {
         val page = requestedPage
         onDispose { page?.session?.close() }
     }
     var visiting by remember(work.source, chapter.id, prefs.proxy) { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<PlaybackConfirmation?>(null) }
+    LaunchedEffect(work.source, work.workId, chapter.id, prefs.proxy) {
+        try {
+            val manifest = JSONObject(sourceCall(context, prefs.proxy) { service, request ->
+                service.sourceManifest(work.source, request)
+            })
+            if (manifest.optJSONObject("capabilities")?.optBoolean("danmaku") != true) {
+                hasDanmaku = false
+                danmakuLines = emptyList()
+                return@LaunchedEffect
+            }
+            hasDanmaku = true
+            val arguments = JSONArray().put(work.workId)
+                .put(JSONObject().put("episodeId", chapter.id)).toString()
+            val result = sourceCall(context, prefs.proxy) { service, request ->
+                service.browse(work.source, BrowseMethod.DANMAKU, arguments, request)
+            }
+            val content = result.content.orEmpty()
+            if (content.isBlank()) {
+                danmakuLines = emptyList()
+                return@LaunchedEffect
+            }
+            val rows = JSONObject(content).optJSONArray("items")?.objects().orEmpty()
+            danmakuLines = rows.mapNotNull { row ->
+                val text = row.optString("text").trim()
+                val time = row.optDouble("time", Double.NaN)
+                if (text.isEmpty() || !time.isFinite() || time < 0) null
+                else DanmakuLine(row.optString("id"), (time * 1000).toLong(), text)
+            }.sortedBy { it.timeMs }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            hasDanmaku = false
+            danmakuLines = emptyList()
+        }
+    }
+    LaunchedEffect(player, danmakuOn, danmakuLines) {
+        if (!danmakuOn || danmakuLines.isEmpty()) return@LaunchedEffect
+        while (isActive) {
+            danmakuPosition = player.currentPosition
+            delay(if (player.isPlaying) 33 else 200)
+        }
+    }
     LaunchedEffect(visiting, work.source, chapter.id, prefs.proxy) {
         if (!visiting) return@LaunchedEffect
         if (requestedPage != null) return@LaunchedEffect
@@ -1908,6 +1999,17 @@ private fun ChapterVideo(store:ProgressStore,work:LibraryWork,chapter:OfflineCha
                     it.onTouchDown = null
                     it.controls?.release()
                 }, modifier = Modifier.fillMaxSize())
+                if (hasDanmaku && danmakuOn && danmakuLines.isNotEmpty()) {
+                    DanmakuOverlay(danmakuLines, danmakuPosition, prefs)
+                }
+                if (hasDanmaku) {
+                    TextButton(
+                        onClick = { danmakuOn = !danmakuOn },
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
+                    ) {
+                        Text(prefs.tr("弹幕"), color = if (danmakuOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         } else {
             fun retryPlayback() {

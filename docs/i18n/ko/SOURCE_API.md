@@ -227,7 +227,7 @@ async filterOptions({scope, feed, filter, keyword, values}) {
 ### 이미지
 
 - `imageNetwork: { mode: 'browser', origin, domains }`: 이미지 도메인과 하위 도메인은 사이트 Cookie 권한과 독립적입니다. `origin`은 사이트 또는 이미지 도메인에 속합니다. HTTPS 443과 허용 헤더를 사용하고 origin이 선언된 사이트 도메인에 속하면 동일 출처 이미지에 브라우저 사이트 세션을 사용하고, 교차 출처 이미지, 외부 이미지 출처 및 동영상은 인증 정보를 보내지 않으며 허용된 이미지 도메인 간 리디렉션을 지원합니다. 이미지당 20 MiB, 복호화, 형식 검사, 디코딩, 사이트별 캐시는 유지합니다. 미지정 시 네이티브 전송입니다. 브라우저 리디렉션의 플랫폼 제한은 미디어 권한을 참고하세요.
-- `imageDecrypt`는 도메인 목록 없이 세 가지 방식을 지원합니다: 고정 UTF-8 `key`/`iv` AES-CBC(엄격한 PKCS#7), Base64 텍스트 순환 XOR(`type: 'xor'`, 1–256바이트 키), `base:<key>:<mime>:<urlsafe-base64-ct>` 봉투(`type: 'base-envelope'`, SHA-256 파생 AES-256-ECB/PKCS#7). 일반 이미지는 그대로 처리하고 나머지는 복호화 후 이미지 형식을 검증한 뒤 캐시합니다.
+- `imageDecrypt`는 도메인 목록 없이 고정 UTF-8 `key`/`iv` AES-CBC, Base64 텍스트 순환 XOR, `base-envelope`에 더해 이미지 파일명의 확장자 앞 MD5를 key/IV로 쓰는 `aes-cbc-file`(`padding` 기본 PKCS#7), 고정 `key`의 `aes-ecb`(`padding`은 `pkcs7` 또는 `none`), 원본 이미지의 앞 `length`바이트만 순환 XOR하는 `xor-prefix`를 지원합니다. 일반 이미지는 그대로 처리하고 나머지는 복호화 후 이미지 형식을 검증한 뒤 캐시합니다.
 
 ```js
 imageDecrypt: {
@@ -235,6 +235,11 @@ imageDecrypt: {
   key: '0123456789abcdef', // UTF-8로 16, 24 또는 32바이트
   iv: '0123456789abcdef',  // UTF-8로 16바이트
 },
+imageDecrypt: { type: 'aes-cbc-file' },
+imageDecrypt: { type: 'aes-ecb', key: '0123456789abcdef', padding: 'none' },
+imageDecrypt: { type: 'xor-prefix', key: 'site-key', length: 100 },
+imageDecrypt: { type: 'xor', key: 'site-key' },
+imageDecrypt: { type: 'base-envelope' },
 ```
 
 표지가 HTTP 200을 반환해도 쓸 수 있다는 뜻은 아닙니다. 디코딩되는지 확인하세요.
@@ -262,7 +267,7 @@ media: { mode: 'native', scope: 'session', origin: 'https://example.com' },
 - 각 플러그인은 **독립된** JS 환경 (Android·Apple·Web은 각자의 QuickJS 엔진, Windows는 각자의 헤드리스 WebView2)에서 실행되어 서로의 전역 객체를 볼 수 없습니다. 네이티브 브리지는 호출한 환경을 알기 때문에 스크립트가 다른 플러그인을 사칭할 수 없습니다.
 - 각 플러그인은 **독립된 쿠키 저장소**를 가지며, 요청은 자기 쿠키만 보내고 저장합니다.
 - Secure 쿠키는 HTTP로 보내지 않습니다. 인증 페이지 열기와 브라우저 쿠키 가져오기는 설치된 플러그인의 `domains`로 확인하며, 가져올 수 있는 보안 속성과 만료 시간을 유지합니다. 사이트 쿠키를 지우거나 제거하면 해당 브라우저 세션도 닫고 그 사이트의 브라우저 쿠키를 지웁니다. 브라우저의 사이트 쿠키는 시스템이 공유하므로 같은 사이트를 선언한 플러그인도 영향을 받습니다.
-- `domains`는 플러그인의 소속 사이트 (등록 가능한 도메인, 하위 도메인 포함)를 선언합니다. 이 사이트들의 쿠키만 내장 브라우저와 동기화되며 (Cloudflare 인증과 웹 로그인이 공유), 브라우저 모드의 `network.origin`도 여기에 속해야 합니다. 생략하면 `homepage`, `network.origin`, `account.cookieUrl/loginUrl`에서 추정합니다.
+- `domains`는 플러그인의 소속 사이트 (등록 가능한 도메인, 하위 도메인 포함)를 선언합니다. 이 사이트들의 쿠키만 내장 브라우저와 동기화되며 (Cloudflare 인증과 웹 로그인이 공유), 브라우저 모드의 `network.origin`도 여기에 속해야 합니다. 생략하면 `homepage`, `network.origin`, `account.cookieUrl/loginUrl`에서 추정합니다. `*.example.com`는 한 단계 하위 도메인만, `**.example.com`은 모든 깊이의 하위 도메인과 일치합니다(`**.work`처럼 부모 도메인이 바뀌는 회선용). 회선은 여전히 메인 도메인에서 검색하고 검증해야 합니다.
 - 다른 출처로의 리디렉션은 원래 출처의 인증 헤더를 보내지 않고, 요청 본문을 유지하는 다른 출처 리디렉션은 거부합니다. TLS 인증서 검증은 항상 켜져 있습니다.
 - 주소나 저장소에서 설치할 때 앱은 먼저 네트워크가 없는 샌드박스에서 스크립트 정보를 읽어 이름, 버전, SHA-256, 선언한 사이트, 위험 안내를 보여 주고, 사용자가 확인한 뒤에 설치합니다.
 
@@ -726,6 +731,15 @@ searchLink(url, request) // WorkPage
 `Park.comments.html(html, baseUrl)`은 텍스트, 줄바꿈, 링크, 이미지, 인용을 안전한 조각으로 변환하고 실행 가능한 내용을 제거합니다. `Park.comments.text(text)`는 일반 텍스트의 명시적인 HTTP(S) URL을 링크로 나눕니다. `Park.comments.url(value, baseUrl)`은 유효한 HTTP(S) URL 또는 null을 반환합니다. 아바타, 프로필, 본문 URL에 userinfo를 포함하면 안 됩니다. 프레임워크는 구조화된 데이터만 표시하며 원본 HTML을 실행하지 않습니다. 사이트 필드 파싱은 플러그인이 담당하고 요청은 `this.http`로 보냅니다.
 
 `resolveContentLink`는 정확한 호스트, 검증된 경로와 매개변수만 식별하며 대상이 아니면 null을 반환합니다. 작품에는 `type: 'work'`, 원본 검색에는 `type: 'search'`, 다른 안전한 페이지에는 `type: 'external'`을 사용할 수 있습니다. 프로필, 댓글 앵커, 날짜, 댓글 번호, 재생 시각을 작품으로 오인하지 마세요. `searchLink`는 원본 URL 전체를 받아 검색어, 필터, 분류, 페이지 의미를 유지한 기존 WorkPage를 반환합니다. 검색어만 추출하여 다른 매개변수를 버리거나 쓰기 엔드포인트에 접근하면 안 됩니다. 인식되지 않은 링크는 원본 페이지를 열 수 있게 유지합니다.
+
+## 동영상 탄막
+
+`danmaku(workId, {episodeId, context})`를 구현하면 런타임이 `capabilities.danmaku`를 자동으로 내보냅니다. 반환값은 `{items: [{id, time, text, likes?}]}`입니다. `time`은 미디어 시작 기준 초, `id`는 소스 내 안정적인 값, `text`는 일반 텍스트, `likes`는 선택적 음이 아닌 수입니다. 검증된 과거 탄막만 읽으며 전송, 좋아요, 신고는 제공하지 않습니다. 현재 Android 플레이어가 표시하고 다른 호스트는 이 기능을 무시할 수 있습니다. 플러그인은 작품과 에피소드별로 탄막을 분리하고, 읽을 수 없으면 해당 오류를 던져야 하며 빈 목록으로 실패를 숨기면 안 됩니다.
+
+```js
+danmaku(workId, {episodeId, context})
+// result: {items: [{id, time, text, likes?}]}
+```
 
 ## 읽기 전용 라이브 채팅
 

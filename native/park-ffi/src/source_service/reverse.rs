@@ -376,7 +376,7 @@ impl SourceService {
                     && url.fragment().is_none()
                     && url.host_str().is_some_and(|host| {
                         domains.iter().any(|domain| {
-                            let domain = domain.trim_start_matches("*.");
+                            let domain = domain.strip_prefix("**.").or_else(|| domain.strip_prefix("*.")).unwrap_or(domain.as_str());
                             host == domain || host.ends_with(&format!(".{domain}"))
                         })
                     })

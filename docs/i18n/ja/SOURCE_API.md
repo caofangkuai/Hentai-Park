@@ -238,7 +238,7 @@ async filterOptions({scope, feed, filter, keyword, values}) {
 ### 画像
 
 - `imageNetwork: { mode: 'browser', origin, domains }`：画像ドメインとサブドメインはサイトの Cookie 権限から独立しています。`origin` はサイトまたは画像ドメインに属します。HTTPS 443 と許可ヘッダーを使い、origin がサイトの宣言ドメインに属する場合、同一オリジンの画像でブラウザーのサイトセッションを使用し、別オリジンの画像、外部画像オリジン、動画では認証情報を送らず、許可された画像ドメイン間のリダイレクトに対応します。上限 20 MiB、復号、形式検査、デコード、サイト別キャッシュを維持します。未指定ならネイティブ転送です。 ブラウザーのリダイレクト対応のプラットフォーム制限はメディア権限を参照してください。
-- `imageDecrypt` はドメイン一覧を使わず、固定 UTF-8 `key`/`iv` の AES-CBC（厳密な PKCS#7）、Base64 テキストの巡回 XOR（`type: 'xor'`、1〜256 バイト鍵）、および `base:<key>:<mime>:<urlsafe-base64-ct>` エンベロープ（`type: 'base-envelope'`、SHA-256 導出 AES-256-ECB/PKCS#7）に対応します。通常の画像はそのまま扱い、それ以外は復号後に画像形式を検証してからキャッシュします。
+- `imageDecrypt` はドメイン一覧なしで、固定 UTF-8 `key`/`iv` の AES-CBC、Base64 テキストの巡回 XOR、`base-envelope` に加えて、画像ファイル名の拡張子前 MD5 を key/IV に使う `aes-cbc-file`（`padding` は既定 PKCS#7）、固定 `key` の `aes-ecb`（`padding` は `pkcs7` または `none`）、元画像の先頭 `length` バイトだけを巡回 XOR する `xor-prefix` に対応します。通常の画像はそのまま扱い、それ以外は復号後に画像形式を検証してからキャッシュします。
 
 ```js
 imageDecrypt: {
@@ -246,6 +246,11 @@ imageDecrypt: {
   key: '0123456789abcdef', // UTF-8 で 16、24、32 バイト
   iv: '0123456789abcdef',  // UTF-8 で 16 バイト
 },
+imageDecrypt: { type: 'aes-cbc-file' },
+imageDecrypt: { type: 'aes-ecb', key: '0123456789abcdef', padding: 'none' },
+imageDecrypt: { type: 'xor-prefix', key: 'site-key', length: 100 },
+imageDecrypt: { type: 'xor', key: 'site-key' },
+imageDecrypt: { type: 'base-envelope' },
 ```
 
 表紙が HTTP 200 でも使えるとは限りません。デコードできることを確認してください。
@@ -273,7 +278,7 @@ media: { mode: 'native', scope: 'session', origin: 'https://example.com' },
 - 各プラグインは **独立した** JS 環境（Android・Apple・Web ではそれぞれ専用の QuickJS エンジン、Windows ではそれぞれ専用のヘッドレス WebView2）で動き、互いのグローバルは見えません。ネイティブブリッジは呼び出し元の環境を識別するため、別のプラグインになりすませません。
 - 各プラグインは **独立した Cookie 保管場所** を持ち、リクエストは自分の Cookie だけを送り、保存します。
 - Secure Cookie は HTTP では送りません。認証ページを開くときやブラウザ Cookie の取り込みは、インストール済みプラグインの `domains` で確認し、取得できるセキュリティ属性と有効期限を保持します。サイトの Cookie を消去するかアンインストールすると、対応するブラウザセッションを閉じ、そのサイトのブラウザ Cookie も消去します。ブラウザのサイト Cookie はシステムで共有されるため、同じサイトを宣言したプラグインも影響を受けます。
-- `domains` はプラグインの所属サイト（登録可能ドメイン、サブドメインを含む）を宣言します。これらのサイトの Cookie だけが内蔵ブラウザと同期され（Cloudflare 認証とウェブログインで共用）、ブラウザモードの `network.origin` もこれらに属する必要があります。省略時は `homepage`、`network.origin`、`account.cookieUrl/loginUrl` から推定します。
+- `domains` はプラグインの所属サイト（登録可能ドメイン、サブドメインを含む）を宣言します。これらのサイトの Cookie だけが内蔵ブラウザと同期され（Cloudflare 認証とウェブログインで共用）、ブラウザモードの `network.origin` もこれらに属する必要があります。省略時は `homepage`、`network.origin`、`account.cookieUrl/loginUrl` から推定します。 `*.example.com` は 1 層のサブドメインだけ、`**.example.com` は任意の深さのサブドメインに一致します（`**.work` のような親ドメインが変わる回線用）。回線は主ドメインから取得し検証してください。
 - 異なるオリジンへのリダイレクトでは元のオリジンの認証ヘッダーを送りません。リクエスト本文を伴う異なるオリジンへのリダイレクトは拒否します。TLS 証明書の検証は常に有効です。
 - URL やリポジトリからインストールするとき、アプリはまずネットワークのないサンドボックスでスクリプト情報を読み、名前、バージョン、SHA-256、宣言サイト、リスクを表示し、ユーザーが確認してからインストールします。
 
@@ -737,6 +742,15 @@ searchLink(url, request) // WorkPage
 `Park.comments.html(html, baseUrl)` はテキスト、改行、リンク、画像、引用を安全な断片へ変換し、実行可能な内容を除去します。`Park.comments.text(text)` は平文中の明示的な HTTP(S) URL をリンクに分離します。`Park.comments.url(value, baseUrl)` は有効な HTTP(S) URL、または null を返します。画像、プロフィール、本文の URL に userinfo を含めてはいけません。フレームワークは構造化データを描画し、原サイトの HTML を実行しません。サイト固有の解析はプラグインで行い、通信は `this.http` を使います。
 
 `resolveContentLink` は正確なホスト、検証済みのパスとパラメーターを識別し、対象外は null を返します。作品は `type: 'work'`、原サイト検索は `type: 'search'`、その他の安全なページは `type: 'external'` を使えます。プロフィール、コメントのアンカー、日付、投稿番号、再生時刻を作品と誤認しないでください。`searchLink` は完全な元 URL を受け取り、検索語、フィルター、分類、ページングを保持して既存の WorkPage を返します。検索語だけを取り出して他の条件を捨てたり、書き込み用エンドポイントへアクセスしたりしないでください。未認識リンクには元ページを開く手段を残します。
+
+## 動画の弾幕
+
+`danmaku(workId, {episodeId, context})` を実装すると、ランタイムは `capabilities.danmaku` を自動的にエクスポートします。戻り値は `{items: [{id, time, text, likes?}]}` です。`time` はメディア先頭からの秒数、`id` はソース内で安定した値、`text` はプレーンテキスト、`likes` は省略可能な非負数です。検証済みの過去弾幕のみを読み取り、送信・いいね・通報は提供しません。現在は Android プレイヤーが表示し、他のホストはこの能力を無視できます。プラグインは作品とエピソードごとに弾幕を分離し、読み取れない場合は対応するエラーを送出してください。空リストで失敗を隠してはいけません。
+
+```js
+danmaku(workId, {episodeId, context})
+// result: {items: [{id, time, text, likes?}]}
+```
 
 ## 読み取り専用のライブチャット
 

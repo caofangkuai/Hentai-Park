@@ -76,6 +76,17 @@ public static class PublicAddressValidator
         {
             var d = raw.Trim().TrimStart('.').TrimEnd('.').ToLowerInvariant();
             if (string.IsNullOrEmpty(d)) continue;
+            var recursive = d.StartsWith("**.", StringComparison.Ordinal);
+            var wildcard = !recursive && d.StartsWith("*.", StringComparison.Ordinal);
+            if (recursive || wildcard)
+            {
+                var suffix = d[(recursive ? 3 : 2)..];
+                if (suffix.Length == 0 || h == suffix || !h.EndsWith("." + suffix, StringComparison.Ordinal))
+                    continue;
+                if (!recursive && h.Split('.').Length != suffix.Split('.').Length + 1)
+                    continue;
+                return true;
+            }
             if (h == d || h.EndsWith("." + d, StringComparison.Ordinal))
                 return true;
         }

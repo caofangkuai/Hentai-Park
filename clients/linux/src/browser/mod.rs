@@ -458,7 +458,13 @@ async fn wait_for_load(view: &WebView, load: impl FnOnce()) -> Result<bool> {
 async fn restrict_resources(view: &WebView, domains: &[String]) -> Result<()> {
     let mut filters = vec![json!({"trigger":{"url-filter":".*"},"action":{"type":"block"}})];
     for raw in domains {
-        let bare = raw.strip_prefix("*.").unwrap_or(raw);
+        let (bare, one_level) = if let Some(value) = raw.strip_prefix("**.") {
+            (value, false)
+        } else if let Some(value) = raw.strip_prefix("*.") {
+            (value, true)
+        } else {
+            (raw.as_str(), false)
+        };
         if bare.is_empty()
             || !bare
                 .bytes()
@@ -467,7 +473,7 @@ async fn restrict_resources(view: &WebView, domains: &[String]) -> Result<()> {
             return Err("BLOCKED");
         }
         let domain = bare.replace('.', r"\.");
-        let prefix = if raw.starts_with("*.") {
+        let prefix = if one_level {
             r"[a-z0-9-]+\."
         } else {
             r"([a-z0-9-]+\.)*"
