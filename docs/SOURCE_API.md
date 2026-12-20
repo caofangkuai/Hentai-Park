@@ -277,7 +277,7 @@ async filterOptions({scope, feed, filter, keyword, values}) {
 
 - 封面与图片地址只要求是公网 HTTPS（拒绝 IP、端口、用户信息、localhost 与 `.local`）。CDN 会更换主机，插件不要按图片主机名过滤封面，也不要因为封面缺失或无效丢弃作品，返回 `cover: ''` 即可；作品 ID 与详情链接仍按站点 `domains` 严格校验。为兼容旧版应用，可用 `Park.url.parse(url.href, base, [url.hostname])` 校验任意公网 HTTPS 地址（先用 `new URL()` 规范化，保留空格等需编码的字符）。
 - `imageNetwork: { mode: 'browser', origin, domains }`：图片域（含子域）独立于站点 Cookie 权限，`origin` 可属于站点域或图片域。使用 HTTPS 443 和允许的请求头，当 origin 属于站点声明域时，同源图片复用浏览器站点会话，跨域请求不携带凭据；外部图片域和视频请求始终省略凭据，允许授权图片域之间的重定向。保留单图 20 MiB 上限、解密、格式检查、解码和站点分区缓存；未声明时使用原生图片传输。 浏览器重定向的平台限制见“媒体权限”。声明后应用仍先尝试原生请求，失败（含返回非图片内容）再走浏览器，并在本次运行内按站点与主机记住可用方式；不在 `domains` 内的图片主机直接使用原生请求，因此浏览器来源页或图片主机变化不会让全部封面失效。
-- **加密图片**：声明 `imageDecrypt`，框架在格式检查和缓存之前解密，解密策略参与缓存身份，失败结果不缓存。当前支持三种方式：固定 UTF-8 `key`/`iv` 的 AES-CBC（严格 PKCS#7 填充）、Base64 文本逐字节循环 XOR（`type: 'xor'`，UTF-8 `key` 1–256 字节），以及 `base:<key>:<mime>:<urlsafe-base64-ct>` 文本信封（`type: 'base-envelope'`，以 `SHA-256(<key>)` 作 AES-256-ECB/PKCS#7 密钥，明文按内容格式嗅探）。框架按内容格式区分明文图片与密文，不声明图片 CDN 名单。
+- **加密图片**：声明 `imageDecrypt`，框架在格式检查和缓存之前解密，解密策略参与缓存身份，失败结果不缓存。除固定 UTF-8 `key`/`iv` 的 AES-CBC、Base64 文本循环 XOR 和 `base-envelope` 外，还支持 `aes-cbc-file`（以图片文件名去扩展名部分的 MD5 同时作 key/IV 的 AES-CBC，`padding` 默认 PKCS#7）、`aes-ecb`（固定 `key`，`padding` 可为 `pkcs7` 或 `none`）和 `xor-prefix`（对原始图片前 `length` 字节循环 XOR）。框架按内容格式区分明文图片与密文，不声明图片 CDN 名单。
 
 ```js
 imageDecrypt: {
@@ -289,6 +289,10 @@ imageDecrypt: {
 imageDecrypt: { type: 'xor', key: 'site-key' },
 // 或
 imageDecrypt: { type: 'base-envelope' },
+// or
+imageDecrypt: { type: 'aes-cbc-file' },
+imageDecrypt: { type: 'aes-ecb', key: '0123456789abcdef', padding: 'none' },
+imageDecrypt: { type: 'xor-prefix', key: 'site-key', length: 100 },
 ```
 
 明文图片直接验证与解码；非图片内容按声明解密，结果仍必须通过图片格式检查。CDN 更换主机不需要调整解密配置。
@@ -829,6 +833,15 @@ searchLink(url, request) // WorkPage
 `Park.comments.html(html, baseUrl)` 将 HTML 转成安全正文片段，保留文字、换行、链接、图片和引用，移除可执行内容；`Park.comments.text(text)` 将纯文本中的显式 HTTP(S) 地址拆成链接；`Park.comments.url(value, baseUrl)` 返回有效的 HTTP(S) URL，否则返回 null。作者头像、主页和正文 URL 均不得包含 userinfo。框架只渲染结构化内容，不执行原站 HTML；站点字段解析仍由插件负责，网络请求使用 `this.http`。
 
 `resolveContentLink` 只识别准确域名、已验证路径与参数；非本站目标返回 null。作品返回 `type: 'work'`，原站搜索返回 `type: 'search'`，其他安全页面可返回 `type: 'external'`。用户主页、评论锚点、日期、楼层与播放器时间戳不能误识别为作品。`searchLink` 接收完整原站 URL，保留关键词、筛选、分类及分页语义，返回既有 WorkPage；不能只提取关键词后丢弃其他参数，也不能访问写入端点。无法识别的链接保留原网页入口。
+
+## 视频弹幕
+
+实现 `danmaku(workId, {episodeId, context})` 后，运行时自动导出 `capabilities.danmaku`。返回 `{items: [{id, time, text, likes?}]}`；`time` 是相对媒体开头的秒数，`id` 在源内稳定，`text` 为纯文本，`likes` 为可选非负数。只读取已验证的历史弹幕，不提供发送、点赞或举报；当前 Android 播放器显示，其他宿主可忽略此能力。插件应按作品与分集隔离弹幕，无法读取时抛出对应错误，不能用空列表掩盖。
+
+```js
+danmaku(workId, {episodeId, context})
+// result: {items: [{id, time, text, likes?}]}
+```
 
 ## 只读直播弹幕
 

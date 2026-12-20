@@ -698,7 +698,7 @@ export class MediaProxy {
             mime = response.headers.get('content-type') || 'image/jpeg';
           } else {
             try {
-              const decoded = decodeImage(rawBytes, grant.imageDecrypt);
+              const decoded = decodeImage(rawBytes, grant.imageDecrypt, grant.url || response.url);
               bytes = decoded.bytes;
               mime = decoded.mime;
             } catch (error) {
@@ -833,7 +833,7 @@ export class MediaProxy {
       }
       let decoded: { bytes: Uint8Array; mime: string };
       try {
-        decoded = decodeImage(Buffer.concat(chunks), grant.imageDecrypt);
+        decoded = decodeImage(Buffer.concat(chunks), grant.imageDecrypt, grant.url || response.url);
       } catch (error) {
         throw Object.assign(error as Error, { statusCode: 502, publicError: true, causeCategory: 'source' });
       }

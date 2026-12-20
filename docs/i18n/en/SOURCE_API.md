@@ -238,7 +238,7 @@ async filterOptions({scope, feed, filter, keyword, values}) {
 ### Images
 
 - `imageNetwork: { mode: 'browser', origin, domains }`: Image domains and subdomains are independent of site cookie permissions. `origin` may belong to a site or image domain. Requests use HTTPS 443 and allowed headers, reuse the browser site session for same-origin images when origin belongs to a declared site domain; cross-origin images, external image origins and video requests omit credentials, and allow redirects between authorized image domains. The 20 MiB limit, decryption, format checks, decoding and per-site cache remain. Without this declaration, native image transport is used. Browser redirect support depends on the platform; see media permissions.
-- `imageDecrypt` supports three modes without domain lists: AES-CBC with fixed UTF-8 `key`/`iv` (strict PKCS#7), Base64 text with cyclic UTF-8 byte XOR (`type: 'xor'`, 1–256 byte key), and the `base:<key>:<mime>:<urlsafe-base64-ct>` envelope (`type: 'base-envelope'`, SHA-256 derived AES-256-ECB/PKCS#7). Plain images pass through; other content is decrypted and must pass image-format validation before caching.
+- `imageDecrypt` supports, without domain lists, AES-CBC with fixed UTF-8 `key`/`iv`, Base64 text with cyclic XOR, the `base-envelope` envelope, and additionally `aes-cbc-file` (AES-CBC with key/IV derived from the image filename stem MD5, `padding` defaults to PKCS#7), `aes-ecb` (fixed `key`, `padding` is `pkcs7` or `none`), and `xor-prefix` (cyclic XOR over the first `length` raw image bytes). Plain images pass through; other content is decrypted and must pass image-format validation before caching.
 
 ```js
 imageDecrypt: {
@@ -246,6 +246,11 @@ imageDecrypt: {
   key: '0123456789abcdef', // 16, 24 or 32 UTF-8 bytes
   iv: '0123456789abcdef',  // 16 UTF-8 bytes
 },
+imageDecrypt: { type: 'aes-cbc-file' },
+imageDecrypt: { type: 'aes-ecb', key: '0123456789abcdef', padding: 'none' },
+imageDecrypt: { type: 'xor-prefix', key: 'site-key', length: 100 },
+imageDecrypt: { type: 'xor', key: 'site-key' },
+imageDecrypt: { type: 'base-envelope' },
 ```
 
 A cover returning HTTP 200 isn't enough — verify that it decodes.
@@ -737,6 +742,15 @@ searchLink(url, request) // WorkPage
 `Park.comments.html(html, baseUrl)` produces safe body parts, retaining text, line breaks, links, images and quotes while removing executable content. `Park.comments.text(text)` splits explicit HTTP(S) URLs from plain text. `Park.comments.url(value, baseUrl)` returns a valid HTTP(S) URL or null. Avatar, profile and body URLs must not contain userinfo. The framework renders structured data and never executes site HTML. Plugins still parse site fields and send requests through `this.http`.
 
 `resolveContentLink` recognizes exact hosts and verified paths and parameters; return null for unrelated targets. Use `type: 'work'` for works, `type: 'search'` for original-site searches and optionally `type: 'external'` for other safe pages. Profiles, comment anchors, dates, floor numbers and playback timestamps are not work IDs. `searchLink` receives the complete original URL and returns the existing WorkPage format while preserving keywords, filters, categories and pagination. Do not discard parameters by extracting only keywords, or access write endpoints. Unrecognized links retain an option to open the original page.
+
+## Video danmaku
+
+Implementing `danmaku(workId, {episodeId, context})` exports `capabilities.danmaku`. It returns `{items: [{id, time, text, likes?}]}`; `time` is seconds from the start of the media, `id` is stable within the source, `text` is plain text, and `likes` is an optional non-negative number. It only reads verified historical danmaku and does not provide sending, liking, or reporting. The Android player displays it; other hosts may ignore this capability. Plugins must isolate danmaku by work and episode and throw the corresponding error when reading fails; an empty list must not hide that failure.
+
+```js
+danmaku(workId, {episodeId, context})
+// result: {items: [{id, time, text, likes?}]}
+```
 
 ## Read-only live chat
 

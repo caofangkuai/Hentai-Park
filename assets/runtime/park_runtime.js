@@ -842,6 +842,7 @@
         metadataDetail: typeof def.metadataDetail === 'function',
         metadataMagnets: typeof def.metadataMagnets === 'function',
         comments: typeof def.comments === 'function',
+        danmaku: typeof def.danmaku === 'function',
         resolveContentLink: typeof def.resolveContentLink === 'function',
         searchLink: typeof def.searchLink === 'function',
         liveChat: typeof def.liveChat === 'function' && typeof def.liveChatEvent === 'function',

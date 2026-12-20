@@ -609,7 +609,7 @@ export class SourceHostDownloadAdapter implements DownloadTaskAdapter {
                     const encoded = await limitedBody(response, 20 * 1024 * 1024, transferSignal,receive);
                     let decoded: ReturnType<typeof decodeImage>;
                     try {
-                        decoded = decodeImage(encoded, host.manifest!.imageDecrypt);
+                        decoded = decodeImage(encoded, host.manifest!.imageDecrypt, entry.url || response.url);
                     }
                     catch (error) {
                         throw classifySourceError(error);

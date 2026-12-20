@@ -1,7 +1,21 @@
 {
   "name": "HentaiPark 官方源",
   "apiVersion": 2,
-  "retiredStoreFields": {"pica": [["credentials", "password"], ["credentials", "email"], ["name"]]},
+  "retiredStoreFields": {
+    "pica": [
+      [
+        "credentials",
+        "password"
+      ],
+      [
+        "credentials",
+        "email"
+      ],
+      [
+        "name"
+      ]
+    ]
+  },
   "sources": [
     {
       "key": "chub",
@@ -1039,6 +1053,36 @@
       "file": "metadata-javdb.js",
       "description": "作品资料与磁链",
       "metadataOnly": true
+    },
+    {
+      "key": "short91",
+      "name": "91短视频",
+      "version": "0.0.2",
+      "minAppVersion": "0.17.5",
+      "type": "video",
+      "category": "shortvideo",
+      "file": "short91.js",
+      "description": "成人短视频与 AV 电影，支持搜索、分类和 HLS 播放"
+    },
+    {
+      "key": "mogutv",
+      "name": "蘑菇视频",
+      "version": "0.0.3",
+      "minAppVersion": "0.17.5",
+      "type": "video",
+      "category": "adult",
+      "file": "mogutv.js",
+      "description": "成人视频，支持分类、标签、搜索和原画 HLS 播放"
+    },
+    {
+      "key": "acfan",
+      "name": "AcFan 社区",
+      "version": "0.0.3",
+      "minAppVersion": "0.17.5",
+      "type": "article",
+      "category": "feed",
+      "file": "acfan.js",
+      "description": "二次元社区帖子，支持图片、视频和搜索"
     }
   ]
 }

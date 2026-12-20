@@ -35,12 +35,12 @@
 | دوجينشي / قصص مصورة | E-Hentai · 禁漫天堂 · nhentai · 绅士漫画 · 哔咔漫画 |
 | أنمي البالغين | Hanime1 · Hanime.tv · Rule34Video · Iwara · HentaiHaven |
 | JAV | MissAV · JableTV · 123AV · SupJav |
-| فيديو البالغين | Pornhub · XVideos · xHamster · 91porn · SpankBang · Eporner · Thumbzilla · iXXX · TubeSafari · 肉视频 |
-| فيديو قصير | Tik.porn · Fyptt · SOOP 短视频 · Pornhub Shorties · SWAG 短视频 · PopkonTV 短视频 · RedGifs · Fansly |
+| فيديو البالغين | Pornhub · XVideos · xHamster · 91porn · SpankBang · Eporner · Thumbzilla · iXXX · TubeSafari · 肉视频 · Mogu Video |
+| فيديو قصير | Tik.porn · Fyptt · SOOP 短视频 · Pornhub Shorties · SWAG 短视频 · PopkonTV 短视频 · RedGifs · Fansly · 91 Short |
 | دراما الذكاء الاصطناعي | 黄豆短剧 · 91短剧 · 黄果短剧 · 肉视频短剧 |
 | تسجيلات | KoreanBJ.club 录播 · SOOP 录播 · PopkonTV 录播 · CamwhoresBay 亚洲录播 |
 | بث مباشر | Stripchat 亚洲直播 · CAM4 · SOOP · XloveCam · SinParty |
-| مجتمعات المبدعين | Pixiv · ريديت · إكس / تويتر · myfans.jp · pixivFANBOX · تيليجرام |
+| مجتمعات المبدعين | Pixiv · ريديت · إكس / تويتر · myfans.jp · pixivFANBOX · تيليجرام · مجتمع AcFan |
 | روايات | Cool18 · Book18 · Canovel · 69story · Literotica · Lush Stories · StoriesOnline |
 | الحانة | Chub AI · Character Tavern · RisuRealm |
 | موارد الألعاب | KUN Galgame · GalgameX · 次元茶馆 · ألعاب Shuishi |

@@ -79,6 +79,18 @@ impl ImageCacheEntry {
                 let key = serde_json::json!(["xor", cipher["key"]]);
                 format!("{address}:decrypt:{:x}", Sha256::digest(key.to_string()))
             }
+            Some("aes-cbc-file") => {
+                let key = serde_json::json!(["aes-cbc-file", cipher["padding"]]);
+                format!("{address}:decrypt:{:x}", Sha256::digest(key.to_string()))
+            }
+            Some("aes-ecb") => {
+                let key = serde_json::json!(["aes-ecb", cipher["key"], cipher["padding"]]);
+                format!("{address}:decrypt:{:x}", Sha256::digest(key.to_string()))
+            }
+            Some("xor-prefix") => {
+                let key = serde_json::json!(["xor-prefix", cipher["key"], cipher["length"]]);
+                format!("{address}:decrypt:{:x}", Sha256::digest(key.to_string()))
+            }
             Some("base-envelope") => {
                 let key = serde_json::json!(["base-envelope"]);
                 format!("{address}:decrypt:{:x}", Sha256::digest(key.to_string()))

@@ -93,6 +93,27 @@ fn put_json(root: &Path, name: &str, value: &Value) -> Result<()> {
         Some(&serde_json::to_vec(value).map_err(|_| Error::InvalidJournal)?),
     )
 }
+fn version_newer(candidate: &str, installed: &str) -> bool {
+    fn parts(value: &str) -> Vec<u64> {
+        value
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|part| !part.is_empty())
+            .take(3)
+            .map(|part| part.parse().unwrap_or(0))
+            .collect()
+    }
+    let left = parts(candidate);
+    let right = parts(installed);
+    for index in 0..3 {
+        let a = left.get(index).copied().unwrap_or(0);
+        let b = right.get(index).copied().unwrap_or(0);
+        if a != b {
+            return a > b;
+        }
+    }
+    false
+}
+
 /// 安装包中的初始脚本先于登记写入，退出后可以用相同字节重试。
 pub fn seed(
     root: &Path,
@@ -119,12 +140,48 @@ pub fn seed(
             .unwrap()
             .iter()
             .any(|k| k == key)
-            || list["sources"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|r| r["key"] == key)
         {
+            continue;
+        }
+        let existing = list["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["key"] == key)
+            .cloned();
+        if let Some(row) = existing {
+            // 应用升级时，安装包内的官方脚本可以替换旧的官方版本；保留顺序、启用状态和来源字段。
+            if !is_official(&row)
+                || !version_newer(version, row["version"].as_str().unwrap_or("0.0.0"))
+            {
+                continue;
+            }
+            let bytes = asset(&name).ok_or(Error::IoFailure)?;
+            if bytes.is_empty() || bytes.len() > 4 * 1024 * 1024 {
+                return Err(Error::InvalidJournal);
+            }
+            match read(&dir.join(&name))? {
+                Some(old) => {
+                    let expected = row["sha256"].as_str().unwrap_or("");
+                    if expected.is_empty() {
+                        if old != bytes {
+                            continue;
+                        }
+                    } else if format!("{:x}", Sha256::digest(&old)) != expected {
+                        // 脚本与登记不一致，保留现场，绝不覆盖未登记修改。
+                        continue;
+                    }
+                    if old != bytes {
+                        put(&dir, &name, Some(&bytes))?;
+                    }
+                }
+                None => put(&dir, &name, Some(&bytes))?,
+            }
+            let mut next = row;
+            next["version"] = json!(version);
+            next["sha256"] = json!(format!("{:x}", Sha256::digest(&bytes)));
+            replace_record(&mut list, key, Some(&next), None)?;
+            changed = true;
             continue;
         }
         let bytes = asset(&name).ok_or(Error::IoFailure)?;
@@ -477,4 +534,68 @@ pub fn recover(root: &Path, browser: Option<&dyn RecoveryBrowser>) -> Result<()>
         put(root, &name, None)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(version: &str) -> Value {
+        json!({"sources": [{"key": "demo", "file": "demo.js", "version": version}]})
+    }
+
+    #[test]
+    fn seed_updates_bundled_official_and_preserves_state() {
+        let root = tempfile::tempdir().unwrap();
+        let old = b"old-script".to_vec();
+        let new = b"new-script".to_vec();
+        seed(root.path(), &manifest("0.0.2"), |name| {
+            (name == "demo.js").then(|| old.clone())
+        })
+        .unwrap();
+        let mut list = registry(root.path()).unwrap();
+        let row = &mut list["sources"][0];
+        row["enabled"] = json!(false);
+        row["order"] = json!(7);
+        put_json(root.path(), "sources.json", &list).unwrap();
+
+        seed(root.path(), &manifest("0.0.3"), |name| {
+            (name == "demo.js").then(|| new.clone())
+        })
+        .unwrap();
+        let updated = registry(root.path()).unwrap();
+        let row = &updated["sources"][0];
+        assert_eq!(row["version"], "0.0.3");
+        assert_eq!(row["enabled"], false);
+        assert_eq!(row["order"], 7);
+        assert_eq!(read(&root.path().join("sources/demo.js")).unwrap().unwrap(), new);
+    }
+
+    #[test]
+    fn seed_does_not_downgrade_or_overwrite_unregistered_script() {
+        let root = tempfile::tempdir().unwrap();
+        let older = b"older".to_vec();
+        let newer = b"newer".to_vec();
+        seed(root.path(), &manifest("0.0.4"), |name| {
+            (name == "demo.js").then(|| older.clone())
+        })
+        .unwrap();
+        seed(root.path(), &manifest("0.0.3"), |name| {
+            (name == "demo.js").then(|| newer.clone())
+        })
+        .unwrap();
+        let list = registry(root.path()).unwrap();
+        assert_eq!(list["sources"][0]["version"], "0.0.4");
+        assert_eq!(read(&root.path().join("sources/demo.js")).unwrap().unwrap(), older);
+
+        let modified = b"locally-modified".to_vec();
+        put(root.path(), "sources/demo.js", Some(&modified)).unwrap();
+        seed(root.path(), &manifest("0.0.5"), |name| {
+            (name == "demo.js").then(|| newer.clone())
+        })
+        .unwrap();
+        let list = registry(root.path()).unwrap();
+        assert_eq!(list["sources"][0]["version"], "0.0.4");
+        assert_eq!(read(&root.path().join("sources/demo.js")).unwrap().unwrap(), modified);
+    }
 }

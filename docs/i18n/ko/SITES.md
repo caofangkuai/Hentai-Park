@@ -33,12 +33,12 @@ Apple 기기에서 E-Hentai에 로그인하고 서재의 사이트 즐겨찾기�
 | 동인지 / 만화 | E-Hentai · 禁漫天堂 · nhentai · 绅士漫画 · 哔咔漫画 |
 | 성인 애니메이션 | Hanime1 · Hanime.tv · Rule34Video · Iwara · HentaiHaven |
 | JAV | MissAV · JableTV · 123AV · SupJav |
-| 성인 영상 | Pornhub · XVideos · xHamster · 91porn · SpankBang · Eporner · Thumbzilla · iXXX · TubeSafari · 肉视频 |
-| 짧은 영상 | Tik.porn · Fyptt · SOOP 短视频 · Pornhub Shorties · SWAG 短视频 · PopkonTV 短视频 · RedGifs · Fansly |
+| 성인 영상 | Pornhub · XVideos · xHamster · 91porn · SpankBang · Eporner · Thumbzilla · iXXX · TubeSafari · 肉视频 · 모구 비디오 |
+| 짧은 영상 | Tik.porn · Fyptt · SOOP 短视频 · Pornhub Shorties · SWAG 短视频 · PopkonTV 短视频 · RedGifs · Fansly · 91 숏 비디오 |
 | AI 단편 드라마 | 黄豆短剧 · 91短剧 · 黄果短剧 · 肉视频短剧 |
 | 녹화 | KoreanBJ.club 录播 · SOOP 录播 · PopkonTV 录播 · CamwhoresBay 亚洲录播 |
 | 라이브 | Stripchat 亚洲直播 · CAM4 · SOOP · XloveCam · SinParty |
-| 창작 커뮤니티 | Pixiv · 레딧 · X / 트위터 · myfans.jp · pixivFANBOX · 텔레그램 |
+| 창작 커뮤니티 | Pixiv · 레딧 · X / 트위터 · myfans.jp · pixivFANBOX · 텔레그램 · AcFan 커뮤니티 |
 | 소설 | Cool18 · Book18 · Canovel · 69story · Literotica · Lush Stories · StoriesOnline |
 | 선술집 | Chub AI · Character Tavern · RisuRealm |
 | 게임 자료 | KUN Galgame · GalgameX · 次元茶馆 · Shuishi 게임 |
