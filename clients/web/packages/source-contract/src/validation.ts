@@ -13,7 +13,7 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 // Align with lib/engine/domains.dart: allow underscores inside CDN/subdomain labels
-const DOMAIN = /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const DOMAIN = /^(?:(?:\*\.)?(?:[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}|\*\*\.(?:[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)*[a-z]{2,63})$/;
 const CHAT_DOMAIN = /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::(?:443|[1-9][0-9]{3,4}))?$/;
 const LIMITS = { string: 8192, array: 512, object: 512 } as const;
 
@@ -106,11 +106,14 @@ function urlBelongsTo(url: URL, allowed: string[], field: string): void {
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (
     !allowed.some((entry) => {
+      const recursive = entry.startsWith('**.');
       const wildcard = entry.startsWith('*.');
-      const d = entry.replace(/^\*\./, '');
-      return wildcard
-        ? host.endsWith(`.${d}`) && host.split('.').length === d.split('.').length + 1
-        : host === d || host.endsWith(`.${d}`);
+      const d = entry.replace(/^\*{1,2}\./, '');
+      return recursive
+        ? host.endsWith(`.${d}`)
+        : wildcard
+          ? host.endsWith(`.${d}`) && host.split('.').length === d.split('.').length + 1
+          : host === d || host.endsWith(`.${d}`);
     })
   ) {
     fail(`${field} host is outside declared domains`);

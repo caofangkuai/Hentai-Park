@@ -60,7 +60,7 @@ export function declaredDomains(source) {
 export function inDomains(host, domains) {
   const name = host.toLowerCase().replace(/\.$/, '');
   return (domains ?? []).some(raw => {
-    const zone = raw.toLowerCase().replace(/^\*\./, '').replace(/\.$/, '');
+    const zone = raw.toLowerCase().replace(/^\*{1,2}\./, '').replace(/\.$/, '');
     return zone && (name === zone || name.endsWith('.' + zone));
   });
 }

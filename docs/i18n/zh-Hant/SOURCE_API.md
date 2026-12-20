@@ -267,7 +267,7 @@ media: { mode: 'native', scope: 'session', origin: 'https://example.com' },
 - 每個外掛執行在**獨立的** JS 環境（Android、Apple、Web 各自一個 QuickJS 引擎，Windows 各自一個無介面 WebView2）中，彼此看不到全域性物件；原生橋只認呼叫來自哪個環境，外掛無法冒充其他外掛。
 - 每個外掛有**獨立的 Cookie 罐**：請求只會帶上、也只會儲存到自己的 Cookie。
 - Secure Cookie 不隨 HTTP 請求傳送。驗證頁開啟與瀏覽器 Cookie 匯入都按已安裝外掛的 `domains` 校驗，匯入保留可獲取的安全屬性與有效期。清除站點 Cookie 或解除安裝時，同時關閉對應瀏覽器會話並清理該站點的瀏覽器 Cookie；瀏覽器的站點 Cookie 由系統共享，因此宣告同一站點的外掛會受該站點清理的影響。
-- `domains` 宣告外掛所屬站點（可註冊域名，自動包含子域）。只有這些站點的 Cookie 會同步到內建瀏覽器（Cloudflare 驗證與網頁登入共用），瀏覽器模式的 `network.origin` 也必須屬於它們。省略時從 `homepage`、`network.origin`、`account.cookieUrl/loginUrl` 推導。
+- `domains` 宣告外掛所屬站點（可註冊域名，自動包含子域）。只有這些站點的 Cookie 會同步到內建瀏覽器（Cloudflare 驗證與網頁登入共用），瀏覽器模式的 `network.origin` 也必須屬於它們。省略時從 `homepage`、`network.origin`、`account.cookieUrl/loginUrl` 推導。 `*.example.com` 只匹配一層子域；`**.example.com` 匹配任意層子域，適合線路父域會變化的站點（例如 `**.work` 線路）；使用時仍需從主域發現並校驗線路。
 - 跨來源重定向不攜帶原來源的認證頭；帶請求體的跨來源重定向被拒絕。TLS 證書校驗始終開啟。
 - 從網址或倉庫安裝外掛時，應用先在不能聯網的沙盒中讀取指令碼資訊，向使用者展示名稱、版本、SHA-256、宣告的站點和風險提示，確認後才安裝。
 

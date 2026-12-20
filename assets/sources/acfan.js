@@ -5,8 +5,9 @@
  *
  * acfan.com 是导航入口，会跳转到不断更换的导航域名；导航域名上的
  * /web/new/address/api/list/{随机串} 会列出当前可用的 H5 / 网站版线路。
- * 这些线路提供公开的社区帖子接口和 m3u8 解析接口，不需要账号。
- * 接口地址和线路都在本插件内发现、校验并缓存。
+ * 插件每次从主域重新读取最新线路，不依赖固定线路域名；线路共享的
+ * `**.work` 后缀由 domains 放行。线路提供公开的社区帖子接口和 m3u8
+ * 解析接口，不需要账号。接口地址和线路都在本插件内发现、校验并缓存。
  */
 const ENTRY = 'https://acfan.com';
 const NAV_CACHE_TTL = 60 * 60 * 1000;
@@ -419,7 +420,7 @@ Park.register({
   },
   key: 'acfan',
   name: 'AcFan 社区',
-  version: '0.0.3',
+  version: '0.0.4',
   minAppVersion: '0.17.5',
   postShortVideos: true,
   type: 'article',
@@ -428,10 +429,8 @@ Park.register({
   language: 'zh',
   description: '二次元社区帖子，支持图片、视频和搜索',
   homepage: ENTRY,
-  // 社区接口和游客票据只在不断更换的 *.work 线路上提供；这些父域来自站点线路列表。
-  domains: ['acfan.com', 'acfan.shop', 'acfan.pro', 'acfansm08.com', '*.acfansm08.com',
-    '*.xtonu4te.work', '*.znulov3h.work', '*.wbw5dfjz.work', '*.68y4llv1.work',
-    '*.l24occ7t.work', '*.byg3e85j.work', '*.xqrmgtks.work', '*.sy29wrn1.work'],
+  // 社区接口和游客票据只在不断更换的 *.work 线路上提供；地址列表从主域获取，`**.work` 允许任意父域。
+  domains: ['acfan.com', 'acfan.shop', 'acfan.pro', 'acfansm08.com', '*.acfansm08.com', '**.work'],
   network: {mode: 'native', vpnHint: true},
   media: {mode: 'native', scope: 'session', origin: ENTRY},
   imageDecrypt: {type: 'xor-prefix', key: '2020-zq3-888', length: 100},
@@ -442,10 +441,10 @@ Park.register({
   feeds: [{key: 'latest', label: '最新'}],
   searchHint: '搜索帖子内容',
 
-  async navOrigin() {
+  async navOrigin(force = false) {
     const saved = this.store.get('acfanNav', '');
     const savedAt = Number(this.store.get('acfanNavAt', 0)) || 0;
-    if (saved && Date.now() - savedAt < NAV_CACHE_TTL) {
+    if (!force && saved && Date.now() - savedAt < NAV_CACHE_TTL) {
       const origin = validOrigin(saved);
       if (origin) return origin;
     }
@@ -468,8 +467,8 @@ Park.register({
     throw Park.error('NETWORK', '站点接口不可用，请稍后重试');
   },
 
-  async discoverOrigin() {
-    let nav = await this.navOrigin();
+  async discoverOrigin(forceNav = false) {
+    let nav = await this.navOrigin(forceNav);
     const bytes = await Park.crypto.randomBytes(12);
     const token = bytes.map((value) => Number(value).toString(16).padStart(2, '0')).join('').slice(0, 32);
     const readAddress = async (origin) => {
@@ -483,7 +482,7 @@ Park.register({
     } catch (_) {
       try {
         this.store.set('acfanNavAt', 0);
-        nav = await this.navOrigin();
+        nav = await this.navOrigin(true);
         payload = await readAddress(nav);
       } catch (_) { throw Park.error('NETWORK', '站点接口不可用，请稍后重试'); }
     }
@@ -525,19 +524,27 @@ Park.register({
   async origin() {
     if (memoryOrigin && Date.now() - memoryOriginAt < ORIGIN_CACHE_TTL) return memoryOrigin;
     const saved = this.store.get('acfanOrigin', '');
-    const savedAt = Number(this.store.get('acfanOriginAt', 0)) || 0;
-    if (saved && Date.now() - savedAt < ORIGIN_CACHE_TTL) {
+    // 每次进程启动或缓存过期都先从 acfan.com 读取导航和地址列表；主域不可用时回退到上次成功线路。
+    try {
+      return await this.discoverOrigin(true);
+    } catch (error) {
       const origin = validOrigin(saved);
       if (origin) {
         memoryOrigin = origin;
-        memoryOriginAt = savedAt;
+        memoryOriginAt = Date.now();
         memoryKind = this.store.get('acfanOriginKind', 'seo') || 'seo';
         return origin;
       }
+      throw error;
     }
-    return this.discoverOrigin();
   },
 
+  invalidateOrigin() {
+    memoryOrigin = null;
+    memoryOriginAt = 0;
+    memoryKind = null;
+    try { this.store.set('acfanOriginAt', 0); } catch (_) {}
+  },
 
   async acDeviceId() {
     const saved = String(this.store.get('acfanDeviceId', '') || '');
@@ -624,7 +631,6 @@ Park.register({
         return saved;
       }
     }
-    const origin = await this.origin();
     const deviceId = await this.acDeviceId();
     const travelerKey = acHex(await Park.crypto.randomBytes(12));
     const pem = await this.acPublicKey();
@@ -641,9 +647,18 @@ Park.register({
     const path = '/api/user/traveler/' + travelerKey + '/login/v1';
     const sensitive = await this.acSensitiveHeaders('POST', path, body);
     let response;
-    try { response = await this.http.post(origin + path, {timeout: 20000, headers: await this.acHeaders({'Content-Type': 'application/json', ...sensitive}), json: body}); }
-    catch (_) { throw Park.error('NETWORK', '网络连接失败'); }
-    if (!response.ok) throw Park.error('HTTP', 'HTTP {status}', {params: {status: response.status}, status: response.status});
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const origin = await this.origin();
+      try {
+        response = await this.http.post(origin + path, {timeout: 20000, headers: await this.acHeaders({'Content-Type': 'application/json', ...sensitive}), json: body});
+      } catch (_) {
+        if (attempt === 0) { this.invalidateOrigin(); continue; }
+        throw Park.error('NETWORK', '网络连接失败');
+      }
+      if (response.ok) break;
+      if (attempt === 0) { this.invalidateOrigin(); continue; }
+      throw Park.error('HTTP', 'HTTP {status}', {params: {status: response.status}, status: response.status});
+    }
     let result;
     try { result = response.json(); } catch (_) { throw Park.error('PARSE', '评论数据无效'); }
     let data = result?.data;
@@ -664,13 +679,21 @@ Park.register({
   },
 
   async acCommentData(dynamicId, page, pageSize, parentId, token) {
-    const origin = await this.origin();
-    const url = origin + '/api/community/dynamic/commentList?dynamicId=' + encodeURIComponent(dynamicId) +
-      '&page=' + page + '&pageSize=' + pageSize + '&parentId=' + encodeURIComponent(parentId);
     let response;
-    try { response = await this.http.get(url, {timeout: 20000, headers: await this.acHeaders({aut: token})}); }
-    catch (_) { throw Park.error('NETWORK', '网络连接失败'); }
-    if (!response.ok) throw Park.error('HTTP', 'HTTP {status}', {params: {status: response.status}, status: response.status});
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const origin = await this.origin();
+      const url = origin + '/api/community/dynamic/commentList?dynamicId=' + encodeURIComponent(dynamicId) +
+        '&page=' + page + '&pageSize=' + pageSize + '&parentId=' + encodeURIComponent(parentId);
+      try {
+        response = await this.http.get(url, {timeout: 20000, headers: await this.acHeaders({aut: token})});
+      } catch (_) {
+        if (attempt === 0) { this.invalidateOrigin(); continue; }
+        throw Park.error('NETWORK', '网络连接失败');
+      }
+      if (response.ok) break;
+      if (attempt === 0) { this.invalidateOrigin(); continue; }
+      throw Park.error('HTTP', 'HTTP {status}', {params: {status: response.status}, status: response.status});
+    }
     let payload;
     try { payload = response.json(); } catch (_) { return null; }
     if (!payload || payload.code !== 200) {

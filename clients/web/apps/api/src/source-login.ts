@@ -384,7 +384,7 @@ export class SourceLogins {
       const cookieUrls = new Set([
         url.href,
         session.manifest.homepage,
-        ...session.manifest.domains.map((domain) => 'https://' + domain.replace(/^\*\./, '') + '/'),
+        ...session.manifest.domains.map((domain) => 'https://' + domain.replace(/^\*{1,2}\./, '') + '/'),
       ]);
       for (const cookie of await this.host.browserCookies(session.source)) {
         cookieUrls.add('https://' + cookie.domain.replace(/^\./, '') + '/');

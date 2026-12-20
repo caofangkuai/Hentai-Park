@@ -13,7 +13,20 @@ pub fn declared_domains(manifest: &serde_json::Value) -> Vec<String> {
     if let Some(domains) = manifest["domains"].as_array().filter(|a| !a.is_empty()) {
         for domain in domains.iter().filter_map(|v| v.as_str()) {
             let d = domain.trim().to_ascii_lowercase();
-            if public_host(&d) && psl::domain_str(&d).is_some() {
+            if let Some(zone) = d.strip_prefix("**.") {
+                let valid_zone = zone != "local"
+                    && zone != "localhost"
+                    && (public_host(zone)
+                        || (zone.len() >= 2
+                            && zone.bytes().all(|b| b.is_ascii_lowercase())));
+                if valid_zone {
+                    out.insert(d);
+                }
+            } else if let Some(zone) = d.strip_prefix("*.") {
+                if public_host(zone) && psl::domain_str(zone).is_some() {
+                    out.insert(d);
+                }
+            } else if public_host(&d) && psl::domain_str(&d).is_some() {
                 out.insert(d);
             }
         }
@@ -37,9 +50,20 @@ pub fn declared_domains(manifest: &serde_json::Value) -> Vec<String> {
 fn allowed_host(key: &str, domains: &[String]) -> bool {
     let host = key.trim_start_matches('.');
     public_host(host)
-        && domains
-            .iter()
-            .any(|d| host == d || host.strip_suffix(d).is_some_and(|s| s.ends_with('.')))
+        && domains.iter().any(|domain| {
+            let d = domain.trim_end_matches('.');
+            if let Some(zone) = d.strip_prefix("**.") {
+                host.strip_suffix(zone)
+                    .and_then(|v| v.strip_suffix('.'))
+                    .is_some_and(|v| !v.is_empty())
+            } else if let Some(zone) = d.strip_prefix("*.") {
+                host.strip_suffix(zone)
+                    .and_then(|v| v.strip_suffix('.'))
+                    .is_some_and(|v| !v.is_empty() && !v.contains('.'))
+            } else {
+                host == d || host.strip_suffix(d).is_some_and(|s| s.ends_with('.'))
+            }
+        })
 }
 
 /// Legacy jar indices can outlive an expired host file. Do not relax cookie parsing.
@@ -199,4 +223,24 @@ pub fn parse(files: &Files, check_index: bool) -> Result<Jar> {
         }
     }
     Ok(result)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn declared_domains_keeps_valid_wildcards() {
+        let manifest = serde_json::json!({
+            "domains": ["acfan.com", "**.work", "*.sy29wrn1.work", "**.local", "not a host"]
+        });
+        let domains = declared_domains(&manifest);
+        assert!(domains.contains(&"acfan.com".to_owned()));
+        assert!(domains.contains(&"**.work".to_owned()));
+        assert!(domains.contains(&"*.sy29wrn1.work".to_owned()));
+        assert!(!domains.contains(&"**.local".to_owned()));
+        assert!(allowed_host("jueh1.l24occ7t.work", &domains));
+        assert!(!allowed_host("work", &domains));
+    }
 }

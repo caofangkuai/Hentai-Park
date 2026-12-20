@@ -322,7 +322,7 @@ media: { mode: 'native', origin: 'https://example.com', domains: ['media.example
 - 每个插件运行在**独立的** JS 环境（Android、Apple、Web 各自一个 QuickJS 引擎，Windows 各自一个无界面 WebView2）中，彼此看不到全局对象；原生桥只认调用来自哪个环境，插件无法冒充其他插件。
 - 每个插件有**独立的 Cookie 罐**：请求只会带上、也只会保存到自己的 Cookie。
 - Secure Cookie 不随 HTTP 请求发送。验证页打开与浏览器 Cookie 导入都按已安装插件的 `domains` 校验，导入保留可获取的安全属性与有效期。清除站点 Cookie 或卸载时，同时关闭对应浏览器会话并清理该站点的浏览器 Cookie；浏览器的站点 Cookie 由系统共享，因此声明同一站点的插件会受该站点清理的影响。
-- `domains` 声明插件所属站点（可注册域名，自动包含子域）。只有这些站点的 Cookie 会同步到内置浏览器（Cloudflare 验证与网页登录共用），浏览器模式的 `network.origin` 也必须属于它们。省略时从 `homepage`、`network.origin`、`account.cookieUrl/loginUrl` 推导。
+- `domains` 声明插件所属站点（可注册域名，自动包含子域）。只有这些站点的 Cookie 会同步到内置浏览器（Cloudflare 验证与网页登录共用），浏览器模式的 `network.origin` 也必须属于它们。省略时从 `homepage`、`network.origin`、`account.cookieUrl/loginUrl` 推导。 `*.example.com` 只匹配一层子域；`**.example.com` 匹配任意层子域，适合线路父域会变化的站点（例如 `**.work` 线路）；使用时仍需从主域发现并校验线路。
 - 跨来源重定向不携带原来源的认证头；带请求体的跨来源重定向被拒绝。TLS 证书校验始终开启。
 - 从网址或仓库安装插件时，应用先在不能联网的沙盒中读取脚本信息，向用户展示名称、版本、SHA-256、声明的站点和风险提示，确认后才安装。
 
